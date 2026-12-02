@@ -1,0 +1,753 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MIDI Footcontroller Configurator</title>
+<meta name="description" content="Configure the Arduino Pro Micro MIDI footcontroller from your browser over USB. No install needed.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='3' y='9' width='26' height='18' rx='4' fill='%23e8743b'/%3E%3Ccircle cx='10' cy='18' r='3' fill='%23fff'/%3E%3Ccircle cx='22' cy='18' r='3' fill='%23fff'/%3E%3C/svg%3E">
+<style>
+:root {
+  --bg: #f4f3f0;
+  --panel: #ffffff;
+  --panel-2: #f8f7f4;
+  --border: #e2dfd8;
+  --text: #1d1c1a;
+  --muted: #6b6862;
+  --accent: #e8743b;
+  --accent-text: #ffffff;
+  --accent-soft: #fbe6da;
+  --ok: #2f9e5b;
+  --warn: #c98a12;
+  --err: #d64545;
+  --led-off: #d8d4cc;
+  --shadow: 0 1px 2px rgba(0,0,0,.05), 0 2px 8px rgba(0,0,0,.04);
+  --radius: 12px;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #151514;
+    --panel: #1f1f1d;
+    --panel-2: #262624;
+    --border: #353431;
+    --text: #ecebe8;
+    --muted: #9b9890;
+    --accent: #f0864f;
+    --accent-text: #1a1310;
+    --accent-soft: #3a2519;
+    --led-off: #3d3b37;
+    --shadow: 0 1px 2px rgba(0,0,0,.3);
+  }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  background: var(--bg);
+  color: var(--text);
+  font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+.wrap { max-width: 1120px; margin: 0 auto; padding: 24px 16px 48px; }
+header.top { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin-bottom: 20px; }
+header.top h1 { font-size: 22px; margin: 0; letter-spacing: -.01em; }
+header.top .sub { color: var(--muted); font-size: 14px; }
+.grow { flex: 1; }
+.pill {
+  display: inline-flex; align-items: center; gap: 8px;
+  padding: 5px 12px; border-radius: 999px; font-size: 13px;
+  background: var(--panel); border: 1px solid var(--border);
+}
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--led-off); }
+.pill.ok .dot { background: var(--ok); }
+.pill.demo .dot { background: var(--warn); }
+.pill.err .dot { background: var(--err); }
+
+.panel {
+  background: var(--panel); border: 1px solid var(--border);
+  border-radius: var(--radius); box-shadow: var(--shadow); padding: 16px;
+}
+.panel h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 12px; font-weight: 600; }
+.row { display: flex; gap: 12px; flex-wrap: wrap; align-items: end; }
+.stack > * + * { margin-top: 16px; }
+
+button {
+  font: inherit; font-size: 14px; cursor: pointer;
+  padding: 8px 14px; border-radius: 8px;
+  border: 1px solid var(--border); background: var(--panel-2); color: var(--text);
+}
+button:hover:not(:disabled) { border-color: var(--muted); }
+button:disabled { opacity: .45; cursor: not-allowed; }
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); font-weight: 600; }
+button.danger:hover:not(:disabled) { border-color: var(--err); color: var(--err); }
+button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+label.field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); min-width: 0; }
+select, input[type=number] {
+  font: inherit; font-size: 14px; color: var(--text);
+  background: var(--panel-2); border: 1px solid var(--border);
+  border-radius: 8px; padding: 7px 9px; width: 100%;
+}
+input[type=number] { font-family: var(--mono); }
+
+.notice { padding: 12px 14px; border-radius: 10px; background: var(--accent-soft); font-size: 14px; }
+.notice.err { background: color-mix(in srgb, var(--err) 14%, var(--panel)); }
+.hidden { display: none !important; }
+
+.layout { display: grid; grid-template-columns: 1fr 300px; gap: 16px; align-items: start; }
+@media (max-width: 900px) { .layout { grid-template-columns: 1fr; } }
+
+.board { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr)); gap: 12px; }
+
+.fs {
+  background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius);
+  box-shadow: var(--shadow); padding: 12px; display: flex; flex-direction: column; gap: 10px;
+  transition: border-color .1s;
+}
+.fs.changed { border-color: var(--accent); }
+.fs-head { display: flex; align-items: center; gap: 8px; }
+.fs-head .name { font-weight: 700; }
+.fs-head .pin { color: var(--muted); font-size: 12px; font-family: var(--mono); }
+.led { width: 12px; height: 12px; border-radius: 50%; background: var(--led-off); flex: none; transition: background .06s, box-shadow .06s; }
+.led.on { background: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.led.toggled { background: var(--ok); }
+.fs-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.fs-grid .full { grid-column: 1 / -1; }
+.fs .summary { font-size: 12px; color: var(--muted); min-height: 1.45em; }
+.stomp {
+  margin-top: auto; height: 44px; border-radius: 50%/60%;
+  background: radial-gradient(circle at 50% 35%, var(--panel-2), var(--border));
+  border: 1px solid var(--border); font-size: 12px; color: var(--muted);
+}
+.stomp:active, .stomp.down { transform: translateY(1px); background: var(--accent-soft); }
+
+.log { font-family: var(--mono); font-size: 12px; max-height: 360px; overflow: auto; margin: 0; padding: 0; list-style: none; }
+.log li { padding: 3px 0; border-bottom: 1px dashed var(--border); display: flex; gap: 8px; }
+.log li .t { color: var(--muted); }
+.log:empty::after { content: "Press a footswitch…"; color: var(--muted); }
+
+.actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.status-text { color: var(--muted); font-size: 13px; }
+footer { margin-top: 32px; color: var(--muted); font-size: 13px; text-align: center; }
+footer a { color: inherit; }
+.intro p { margin: 0 0 8px; }
+.intro ol { margin: 0 0 12px; padding-left: 20px; }
+kbd { font-family: var(--mono); font-size: 12px; background: var(--panel-2); border: 1px solid var(--border); border-radius: 4px; padding: 0 4px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div>
+      <h1>MIDI Footcontroller</h1>
+      <div class="sub">Configure your Pro Micro footswitch over USB, right in the browser.</div>
+    </div>
+    <div class="grow"></div>
+    <span class="pill" id="statusPill"><span class="dot"></span><span id="statusText">Not connected</span></span>
+  </header>
+
+  <!-- Connect screen -->
+  <section id="connectView" class="stack">
+    <div class="panel intro">
+      <h2>Connect</h2>
+      <p>Before you start:</p>
+      <ol>
+        <li>Upload the <strong>v2 firmware</strong> (<code>MidiFootcontroller.ino</code>) to your board once.</li>
+        <li>Plug the footcontroller in over USB.</li>
+        <li>Use <strong>Chrome, Edge or Opera</strong> on a computer. Safari and iOS don't support Web MIDI.</li>
+        <li>Allow MIDI access when the browser asks.</li>
+      </ol>
+      <div id="unsupported" class="notice err hidden">This browser doesn't support Web MIDI. Open this page in Chrome, Edge or Opera, or try the demo below.</div>
+      <div id="connectError" class="notice err hidden"></div>
+      <div class="row" id="portRow" style="margin-top:12px">
+        <label class="field" style="flex:1;min-width:200px">MIDI input (from footcontroller)
+          <select id="inSelect"></select>
+        </label>
+        <label class="field" style="flex:1;min-width:200px">MIDI output (to footcontroller)
+          <select id="outSelect"></select>
+        </label>
+      </div>
+      <div class="actions" style="margin-top:14px">
+        <button class="primary" id="connectBtn">Connect</button>
+        <button id="demoBtn">Try the demo (no device)</button>
+        <span class="status-text" id="connectHint"></span>
+      </div>
+    </div>
+  </section>
+
+  <!-- Editor -->
+  <section id="editorView" class="hidden">
+    <div class="panel" style="margin-bottom:16px">
+      <div class="row">
+        <label class="field" style="width:150px">Global MIDI channel
+          <select id="globalChannel"></select>
+        </label>
+        <label class="field" style="width:150px">Debounce (ms)
+          <input type="number" id="debounce" min="1" max="127">
+        </label>
+        <div class="grow"></div>
+        <div class="actions">
+          <span class="status-text" id="saveState"></span>
+          <button id="revertBtn" title="Discard changes and reload from the device">Revert</button>
+          <button class="primary" id="saveBtn">Save to device</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="layout">
+      <div class="board" id="board"></div>
+
+      <aside class="stack">
+        <div class="panel">
+          <h2>MIDI monitor</h2>
+          <ul class="log" id="log"></ul>
+          <div class="actions" style="margin-top:10px"><button id="clearLog">Clear</button></div>
+        </div>
+        <div class="panel">
+          <h2>Settings file</h2>
+          <div class="actions">
+            <button id="exportBtn">Export…</button>
+            <button id="importBtn">Import…</button>
+            <input type="file" id="importFile" accept="application/json,.json" class="hidden">
+          </div>
+        </div>
+        <div class="panel">
+          <h2>Device</h2>
+          <div class="status-text" id="deviceInfo"></div>
+          <div class="actions" style="margin-top:10px">
+            <button class="danger" id="resetBtn">Factory reset</button>
+            <button id="disconnectBtn">Disconnect</button>
+          </div>
+        </div>
+      </aside>
+    </div>
+  </section>
+
+  <footer>
+    <a href="https://github.com/ShivamHimatsingka/MIDI_Footcontroller_Arduino_ProMicro">Source &amp; build guide on GitHub</a>
+  </footer>
+</div>
+
+<script>
+"use strict";
+
+// ---------------------------------------------------------------------------
+// Protocol (must match MidiFootcontroller.ino)
+// ---------------------------------------------------------------------------
+const SYSEX_ID = [0x7D, 0x46, 0x43];
+const CMD = { IDENTIFY: 0x01, GET_CONFIG: 0x02, SET_CONFIG: 0x03, FACTORY_RESET: 0x04, MONITOR: 0x05 };
+const REPLY = { IDENTITY: 0x41, CONFIG: 0x42, EVENT: 0x50, ERROR: 0x7F };
+const NUM_BUTTONS = 8;
+const PINS = [2, 3, 4, 5, 6, 7, 8, 9];
+const CONFIG_SIZE = 2 + NUM_BUTTONS * 5;
+const LAYOUT_VERSION = 1;
+
+const MODES = [
+  { id: 0, key: "off",            name: "Off" },
+  { id: 1, key: "program",        name: "Program Change", number: "Program" },
+  { id: 2, key: "program_up",     name: "Program Up",     a: "From", b: "To", defA: 0, defB: 127 },
+  { id: 3, key: "program_down",   name: "Program Down",   a: "From", b: "To", defA: 0, defB: 127 },
+  { id: 4, key: "cc_momentary",   name: "CC Momentary",   number: "CC #", a: "Press value", b: "Release value", defA: 127, defB: 0 },
+  { id: 5, key: "cc_toggle",      name: "CC Toggle",      number: "CC #", a: "On value", b: "Off value", defA: 127, defB: 0 },
+  { id: 6, key: "cc_trigger",     name: "CC Trigger",     number: "CC #", a: "Value", defA: 127, defB: 0 },
+  { id: 7, key: "note_momentary", name: "Note Momentary", number: "Note", a: "Velocity", defA: 100, defB: 0 },
+  { id: 8, key: "note_toggle",    name: "Note Toggle",    number: "Note", a: "Velocity", defA: 100, defB: 0 },
+];
+const NOTE_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+const noteName = n => NOTE_NAMES[n % 12] + (Math.floor(n / 12) - 1);
+
+function defaultConfig() {
+  return {
+    globalChannel: 1, debounceMs: 20,
+    buttons: Array.from({ length: NUM_BUTTONS }, (_, i) => ({ mode: 1, channel: 0, number: i, a: 127, b: 0 })),
+  };
+}
+function encodeConfig(c) {
+  const out = [c.globalChannel, c.debounceMs];
+  for (const b of c.buttons) out.push(b.mode, b.channel, b.number, b.a, b.b);
+  return out.map(v => v & 0x7F);
+}
+function decodeConfig(bytes) {
+  const c = { globalChannel: bytes[0], debounceMs: bytes[1], buttons: [] };
+  for (let i = 0; i < NUM_BUTTONS; i++) {
+    const o = 2 + i * 5;
+    c.buttons.push({ mode: bytes[o], channel: bytes[o + 1], number: bytes[o + 2], a: bytes[o + 3], b: bytes[o + 4] });
+  }
+  return c;
+}
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, Number.isFinite(v) ? Math.round(v) : lo));
+function sanitizeConfig(c) {
+  const d = defaultConfig();
+  const out = {
+    globalChannel: clamp(+c.globalChannel, 1, 16),
+    debounceMs: clamp(+c.debounceMs, 1, 127),
+    buttons: [],
+  };
+  for (let i = 0; i < NUM_BUTTONS; i++) {
+    const b = (c.buttons && c.buttons[i]) || d.buttons[i];
+    let mode = typeof b.mode === "string" ? (MODES.find(m => m.key === b.mode) || MODES[0]).id : +b.mode;
+    if (!(mode >= 0 && mode < MODES.length)) mode = 0;
+    out.buttons.push({
+      mode,
+      channel: clamp(+b.channel, 0, 16),
+      number: clamp(+b.number, 0, 127),
+      a: clamp(+b.a, 0, 127),
+      b: clamp(+b.b, 0, 127),
+    });
+  }
+  return out;
+}
+const sameConfig = (x, y) => JSON.stringify(encodeConfig(x)) === JSON.stringify(encodeConfig(y));
+
+// ---------------------------------------------------------------------------
+// Transports: real Web MIDI, or a simulated device for the demo
+// ---------------------------------------------------------------------------
+class WebMidiTransport {
+  constructor(input, output) { this.input = input; this.output = output; this.onMessage = null; }
+  async open() {
+    await this.input.open(); await this.output.open();
+    this.input.onmidimessage = e => this.onMessage && this.onMessage(Array.from(e.data));
+  }
+  send(bytes) { this.output.send(bytes); }
+  close() { this.input.onmidimessage = null; }
+  get label() { return this.output.name; }
+}
+
+// Behaves like the firmware, so the editor can be tried without hardware.
+class DemoTransport {
+  constructor() {
+    this.onMessage = null; this.cfg = defaultConfig(); this.monitor = false;
+    this.toggled = Array(NUM_BUTTONS).fill(false); this.pressed = Array(NUM_BUTTONS).fill(false);
+    this.program = Array(16).fill(0);
+  }
+  async open() {}
+  close() {}
+  get label() { return "Demo device"; }
+  emit(bytes) { setTimeout(() => this.onMessage && this.onMessage(bytes), 15); }
+  reply(cmd, data = []) { this.emit([0xF0, ...SYSEX_ID, cmd, ...data, 0xF7]); }
+  send(bytes) {
+    if (bytes[0] !== 0xF0) return;
+    const cmd = bytes[4], data = bytes.slice(5, -1);
+    if (cmd === CMD.IDENTIFY) this.reply(REPLY.IDENTITY, [2, 0, NUM_BUTTONS, LAYOUT_VERSION]);
+    else if (cmd === CMD.GET_CONFIG) this.reply(REPLY.CONFIG, encodeConfig(this.cfg));
+    else if (cmd === CMD.SET_CONFIG) { this.cfg = sanitizeConfig(decodeConfig(data)); this.toggled.fill(false); this.reply(REPLY.CONFIG, encodeConfig(this.cfg)); }
+    else if (cmd === CMD.FACTORY_RESET) { this.cfg = defaultConfig(); this.toggled.fill(false); this.reply(REPLY.CONFIG, encodeConfig(this.cfg)); }
+    else if (cmd === CMD.MONITOR) this.monitor = !!data[0];
+  }
+  press(i, down) {
+    if (this.pressed[i] === down) return;
+    this.pressed[i] = down;
+    const b = this.cfg.buttons[i], ch = (b.channel || this.cfg.globalChannel) - 1;
+    const lo = Math.min(b.a, b.b), hi = Math.max(b.a, b.b), cur = this.program[ch];
+    const pc = p => { this.program[ch] = p; this.emit([0xC0 | ch, p]); };
+    if (down) {
+      switch (b.mode) {
+        case 1: pc(b.number); break;
+        case 2: pc(cur < lo || cur >= hi ? lo : cur + 1); break;
+        case 3: pc(cur <= lo || cur > hi ? hi : cur - 1); break;
+        case 4: case 6: this.emit([0xB0 | ch, b.number, b.a]); break;
+        case 5: this.toggled[i] = !this.toggled[i]; this.emit([0xB0 | ch, b.number, this.toggled[i] ? b.a : b.b]); break;
+        case 7: this.emit([0x90 | ch, b.number, b.a || 1]); break;
+        case 8: this.toggled[i] = !this.toggled[i]; this.emit(this.toggled[i] ? [0x90 | ch, b.number, b.a || 1] : [0x80 | ch, b.number, 0]); break;
+      }
+    } else {
+      if (b.mode === 4) this.emit([0xB0 | ch, b.number, b.b]);
+      if (b.mode === 7) this.emit([0x80 | ch, b.number, 0]);
+    }
+    if (this.monitor) this.reply(REPLY.EVENT, [i, down ? 1 : 0, this.toggled[i] ? 1 : 0]);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// App state
+// ---------------------------------------------------------------------------
+const $ = id => document.getElementById(id);
+let midiAccess = null;
+let transport = null;
+let deviceConfig = null;   // last config confirmed by the device
+let editConfig = null;     // what the user is editing
+let pending = null;        // { cmd, resolve, reject, timer }
+let monitorTimer = null;
+const cards = [];
+
+function setStatus(kind, text) {
+  $("statusPill").className = "pill " + (kind || "");
+  $("statusText").textContent = text;
+}
+
+function sendCommand(cmd, data = [], expect = null, timeoutMs = 1500) {
+  const msg = [0xF0, ...SYSEX_ID, cmd, ...data, 0xF7];
+  if (!expect) { transport.send(msg); return Promise.resolve(); }
+  return new Promise((resolve, reject) => {
+    if (pending) { clearTimeout(pending.timer); pending.reject(new Error("Superseded")); }
+    pending = {
+      expect, resolve, reject,
+      timer: setTimeout(() => { pending = null; reject(new Error("timeout")); }, timeoutMs),
+    };
+    transport.send(msg);
+  });
+}
+
+function onMidiMessage(bytes) {
+  if (bytes[0] === 0xF0) {
+    if (bytes.length < 6 || bytes[1] !== SYSEX_ID[0] || bytes[2] !== SYSEX_ID[1] || bytes[3] !== SYSEX_ID[2]) return;
+    const reply = bytes[4], data = bytes.slice(5, -1);
+    if (reply === REPLY.EVENT) return showEvent(data[0], !!data[1], !!data[2]);
+    if (pending && (reply === pending.expect || reply === REPLY.ERROR)) {
+      const p = pending; pending = null; clearTimeout(p.timer);
+      if (reply === REPLY.ERROR) p.reject(new Error("The device rejected the command."));
+      else p.resolve(data);
+    }
+    return;
+  }
+  logMessage(bytes);
+}
+
+// ---------------------------------------------------------------------------
+// Connecting
+// ---------------------------------------------------------------------------
+const LIKELY = /leonardo|micro|arduino|footcontroller|32u4/i;
+
+function fillPorts() {
+  const ins = [...midiAccess.inputs.values()], outs = [...midiAccess.outputs.values()];
+  const fill = (sel, ports) => {
+    const prev = sel.value;
+    sel.innerHTML = "";
+    for (const p of ports) sel.add(new Option(p.name, p.id));
+    if (!ports.length) sel.add(new Option("No MIDI devices found", ""));
+    const guess = ports.find(p => p.id === prev) || ports.find(p => LIKELY.test(p.name)) || ports[0];
+    if (guess) sel.value = guess.id;
+  };
+  fill($("inSelect"), ins);
+  fill($("outSelect"), outs);
+  $("connectBtn").disabled = !ins.length || !outs.length;
+  $("connectHint").textContent = ins.length ? "" : "Plug in the footcontroller. It will appear here automatically.";
+}
+
+async function initMidi() {
+  if (!navigator.requestMIDIAccess) {
+    $("unsupported").classList.remove("hidden");
+    $("portRow").classList.add("hidden");
+    $("connectBtn").disabled = true;
+    return;
+  }
+  try {
+    midiAccess = await navigator.requestMIDIAccess({ sysex: true });
+  } catch (e) {
+    $("portRow").classList.add("hidden");
+    showConnectError("MIDI access was blocked. Allow MIDI (with SysEx) for this site in the browser's site settings, then reload.");
+    $("connectBtn").disabled = true;
+    return;
+  }
+  fillPorts();
+  midiAccess.onstatechange = e => {
+    if (!transport) return fillPorts();
+    if (transport instanceof WebMidiTransport && e.port.id === transport.output.id && e.port.state === "disconnected") {
+      disconnect("The footcontroller was unplugged.");
+    }
+  };
+}
+
+function showConnectError(msg) {
+  const el = $("connectError");
+  el.textContent = msg; el.classList.toggle("hidden", !msg);
+}
+
+async function connectWith(t) {
+  showConnectError("");
+  setStatus("", "Connecting…");
+  transport = t;
+  transport.onMessage = onMidiMessage;
+  try {
+    await transport.open();
+    const id = await sendCommand(CMD.IDENTIFY, [], REPLY.IDENTITY);
+    if (id[3] !== LAYOUT_VERSION) throw new Error(`Firmware settings version ${id[3]} isn't supported by this page (expects ${LAYOUT_VERSION}). Update the firmware and reload.`);
+    $("deviceInfo").textContent = `${transport.label} · firmware v${id[0]}.${id[1]} · ${id[2]} footswitches`;
+    await loadFromDevice();
+  } catch (e) {
+    transport.close(); transport = null;
+    setStatus("err", "Not connected");
+    showConnectError(e.message === "timeout"
+      ? "No reply from the device. Check that you picked the right ports and that the v2 firmware is uploaded (the original sketch can't be configured)."
+      : e.message);
+    return;
+  }
+  setStatus(t instanceof DemoTransport ? "demo" : "ok", t instanceof DemoTransport ? "Demo mode" : "Connected");
+  $("connectView").classList.add("hidden");
+  $("editorView").classList.remove("hidden");
+  for (const c of cards) c.stomp.classList.toggle("hidden", !(t instanceof DemoTransport));
+  startMonitor();
+}
+
+function disconnect(reason) {
+  stopMonitor();
+  if (transport) { try { sendCommand(CMD.MONITOR, [0]); } catch {} transport.close(); }
+  transport = null;
+  setStatus(reason ? "err" : "", "Not connected");
+  $("editorView").classList.add("hidden");
+  $("connectView").classList.remove("hidden");
+  showConnectError(reason || "");
+  if (midiAccess) fillPorts();
+}
+
+function startMonitor() {
+  const ping = () => transport && sendCommand(CMD.MONITOR, [1]);
+  ping();
+  monitorTimer = setInterval(ping, 2000);
+}
+function stopMonitor() { clearInterval(monitorTimer); monitorTimer = null; }
+
+// ---------------------------------------------------------------------------
+// Loading / saving
+// ---------------------------------------------------------------------------
+async function loadFromDevice() {
+  const data = await sendCommand(CMD.GET_CONFIG, [], REPLY.CONFIG);
+  if (data.length !== CONFIG_SIZE) throw new Error("Unexpected reply from the device.");
+  deviceConfig = decodeConfig(data);
+  editConfig = structuredClone(deviceConfig);
+  render();
+}
+
+async function saveToDevice() {
+  $("saveBtn").disabled = true;
+  $("saveState").textContent = "Saving…";
+  try {
+    const data = await sendCommand(CMD.SET_CONFIG, encodeConfig(editConfig), REPLY.CONFIG);
+    deviceConfig = decodeConfig(data);
+    const exact = sameConfig(deviceConfig, editConfig);
+    editConfig = structuredClone(deviceConfig);
+    render();
+    $("saveState").textContent = exact ? "Saved to device ✓" : "Saved (some values were adjusted by the device)";
+  } catch (e) {
+    $("saveState").textContent = e.message === "timeout" ? "Save failed: no reply" : "Save failed: " + e.message;
+    updateDirty();
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Rendering
+// ---------------------------------------------------------------------------
+function channelOptions(sel, withGlobal) {
+  if (withGlobal) sel.add(new Option("Global", "0"));
+  for (let c = 1; c <= 16; c++) sel.add(new Option(String(c), String(c)));
+}
+
+function numField(label, cls) {
+  const l = document.createElement("label");
+  l.className = "field " + (cls || "");
+  const span = document.createElement("span");
+  span.textContent = label;
+  const inp = document.createElement("input");
+  inp.type = "number"; inp.min = 0; inp.max = 127;
+  l.append(span, inp);
+  return { label: l, span, input: inp };
+}
+
+function buildBoard() {
+  const board = $("board");
+  for (let i = 0; i < NUM_BUTTONS; i++) {
+    const el = document.createElement("div");
+    el.className = "fs";
+    el.innerHTML = `<div class="fs-head"><span class="led"></span><span class="name">Footswitch ${i + 1}</span><span class="grow"></span><span class="pin">D${PINS[i]}</span></div>`;
+    const grid = document.createElement("div");
+    grid.className = "fs-grid";
+
+    const modeL = document.createElement("label"); modeL.className = "field full"; modeL.textContent = "Mode";
+    const mode = document.createElement("select");
+    for (const m of MODES) mode.add(new Option(m.name, String(m.id)));
+    modeL.append(mode);
+
+    const chL = document.createElement("label"); chL.className = "field"; chL.textContent = "Channel";
+    const ch = document.createElement("select"); channelOptions(ch, true); chL.append(ch);
+
+    const num = numField("Number"), a = numField("A"), b = numField("B");
+    grid.append(modeL, chL, num.label, a.label, b.label);
+
+    const summary = document.createElement("div"); summary.className = "summary";
+    const stomp = document.createElement("button"); stomp.className = "stomp hidden"; stomp.type = "button";
+    stomp.textContent = "Stomp (demo)";
+    el.append(grid, summary, stomp);
+    board.append(el);
+
+    const card = { el, led: el.querySelector(".led"), mode, ch, chL, num, a, b, summary, stomp };
+    cards.push(card);
+
+    mode.addEventListener("change", () => {
+      const btn = editConfig.buttons[i], m = MODES[+mode.value];
+      btn.mode = m.id;
+      if (m.defA !== undefined) { btn.a = m.defA; btn.b = m.defB; }
+      renderCard(i); updateDirty();
+    });
+    ch.addEventListener("change", () => { editConfig.buttons[i].channel = +ch.value; renderCard(i); updateDirty(); });
+    for (const [f, key] of [[num, "number"], [a, "a"], [b, "b"]]) {
+      f.input.addEventListener("input", () => {
+        if (f.input.value === "") return;
+        editConfig.buttons[i][key] = clamp(+f.input.value, 0, 127);
+        renderSummary(i); updateDirty();
+      });
+      f.input.addEventListener("change", () => renderCard(i));
+    }
+    const down = e => { e.preventDefault(); stomp.classList.add("down"); transport && transport.press && transport.press(i, true); };
+    const up = () => { if (!stomp.classList.contains("down")) return; stomp.classList.remove("down"); transport && transport.press && transport.press(i, false); };
+    stomp.addEventListener("pointerdown", down);
+    stomp.addEventListener("pointerup", up);
+    stomp.addEventListener("pointerleave", up);
+  }
+}
+
+function renderCard(i) {
+  const c = cards[i], b = editConfig.buttons[i], m = MODES[b.mode];
+  c.mode.value = String(b.mode);
+  c.ch.value = String(b.channel);
+  c.chL.classList.toggle("hidden", b.mode === 0);
+  const show = (f, label, val) => {
+    f.label.classList.toggle("hidden", !label);
+    if (label) { f.span.textContent = label; f.input.value = val; }
+  };
+  show(c.num, m.number, b.number);
+  show(c.a, m.a, b.a);
+  show(c.b, m.b, b.b);
+  renderSummary(i);
+}
+
+function renderSummary(i) {
+  const c = cards[i], b = editConfig.buttons[i];
+  const ch = b.channel || editConfig.globalChannel;
+  const on = ` on ch ${ch}`;
+  const text = {
+    0: "Does nothing",
+    1: `Sends Program ${b.number}${on}`,
+    2: `Next program, ${Math.min(b.a, b.b)}→${Math.max(b.a, b.b)}, wraps around${on}`,
+    3: `Previous program, ${Math.max(b.a, b.b)}→${Math.min(b.a, b.b)}, wraps around${on}`,
+    4: `CC ${b.number} = ${b.a} while held, ${b.b} on release${on}`,
+    5: `CC ${b.number} alternates ${b.a} / ${b.b}${on}`,
+    6: `CC ${b.number} = ${b.a} on press${on}`,
+    7: `Holds note ${noteName(b.number)} (vel ${b.a || 1})${on}`,
+    8: `Latches note ${noteName(b.number)} (vel ${b.a || 1})${on}`,
+  }[b.mode];
+  c.summary.textContent = text;
+  c.el.classList.toggle("changed", !!deviceConfig && JSON.stringify(b) !== JSON.stringify(deviceConfig.buttons[i]));
+}
+
+function render() {
+  $("globalChannel").value = String(editConfig.globalChannel);
+  $("debounce").value = editConfig.debounceMs;
+  for (let i = 0; i < NUM_BUTTONS; i++) { renderCard(i); cards[i].led.className = "led"; }
+  updateDirty();
+}
+
+function updateDirty() {
+  const dirty = !!deviceConfig && !sameConfig(editConfig, deviceConfig);
+  $("saveBtn").disabled = !dirty;
+  $("revertBtn").disabled = !dirty;
+  if (dirty) $("saveState").textContent = "Unsaved changes";
+  else if ($("saveState").textContent === "Unsaved changes") $("saveState").textContent = "";
+  for (let i = 0; i < NUM_BUTTONS; i++) cards[i].el.classList.toggle("changed", !!deviceConfig && JSON.stringify(editConfig.buttons[i]) !== JSON.stringify(deviceConfig.buttons[i]));
+}
+
+function showEvent(i, pressed, toggled) {
+  const c = cards[i];
+  if (!c) return;
+  c.led.classList.toggle("on", pressed);
+  c.led.classList.toggle("toggled", !pressed && toggled);
+}
+
+// ---------------------------------------------------------------------------
+// MIDI monitor
+// ---------------------------------------------------------------------------
+function describe(bytes) {
+  const [s, d1, d2] = bytes, type = s & 0xF0, ch = (s & 0x0F) + 1;
+  switch (type) {
+    case 0xC0: return `Program ${d1}  ·  ch ${ch}`;
+    case 0xB0: return `CC ${d1} = ${d2}  ·  ch ${ch}`;
+    case 0x90: return d2 ? `Note on ${noteName(d1)} vel ${d2}  ·  ch ${ch}` : `Note off ${noteName(d1)}  ·  ch ${ch}`;
+    case 0x80: return `Note off ${noteName(d1)}  ·  ch ${ch}`;
+    default: return bytes.map(b => b.toString(16).padStart(2, "0")).join(" ");
+  }
+}
+function logMessage(bytes) {
+  if (bytes[0] >= 0xF8) return;  // ignore clock / active sensing
+  const li = document.createElement("li");
+  const t = document.createElement("span"); t.className = "t";
+  t.textContent = new Date().toLocaleTimeString([], { hour12: false });
+  const m = document.createElement("span"); m.textContent = describe(bytes);
+  li.append(t, m);
+  const log = $("log");
+  log.prepend(li);
+  while (log.children.length > 100) log.lastChild.remove();
+}
+
+// ---------------------------------------------------------------------------
+// Import / export
+// ---------------------------------------------------------------------------
+function exportConfig() {
+  const data = {
+    format: "midi-footcontroller", version: LAYOUT_VERSION,
+    globalChannel: editConfig.globalChannel, debounceMs: editConfig.debounceMs,
+    buttons: editConfig.buttons.map(b => ({ mode: MODES[b.mode].key, channel: b.channel, number: b.number, a: b.a, b: b.b })),
+  };
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "footcontroller-settings.json";
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+async function importConfig(file) {
+  try {
+    const data = JSON.parse(await file.text());
+    if (data.format !== "midi-footcontroller") throw new Error("This isn't a footcontroller settings file.");
+    editConfig = sanitizeConfig(data);
+    render();
+    $("saveState").textContent = "Imported. Click Save to apply.";
+  } catch (e) {
+    alert("Couldn't import: " + e.message);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Wiring up
+// ---------------------------------------------------------------------------
+channelOptions($("globalChannel"), false);
+buildBoard();
+
+$("connectBtn").addEventListener("click", () => {
+  const input = midiAccess.inputs.get($("inSelect").value);
+  const output = midiAccess.outputs.get($("outSelect").value);
+  if (input && output) connectWith(new WebMidiTransport(input, output));
+});
+$("demoBtn").addEventListener("click", () => connectWith(new DemoTransport()));
+$("disconnectBtn").addEventListener("click", () => disconnect());
+$("saveBtn").addEventListener("click", saveToDevice);
+$("revertBtn").addEventListener("click", () => { editConfig = structuredClone(deviceConfig); render(); });
+$("resetBtn").addEventListener("click", async () => {
+  if (!confirm("Restore the default settings on the device? Footswitch 1–8 will send Program 0–7 on channel 1.")) return;
+  try {
+    deviceConfig = decodeConfig(await sendCommand(CMD.FACTORY_RESET, [], REPLY.CONFIG));
+    editConfig = structuredClone(deviceConfig);
+    render();
+    $("saveState").textContent = "Defaults restored ✓";
+  } catch (e) { $("saveState").textContent = "Reset failed: " + e.message; }
+});
+$("globalChannel").addEventListener("change", e => {
+  editConfig.globalChannel = +e.target.value;
+  for (let i = 0; i < NUM_BUTTONS; i++) renderSummary(i);
+  updateDirty();
+});
+$("debounce").addEventListener("input", e => {
+  if (e.target.value === "") return;
+  editConfig.debounceMs = clamp(+e.target.value, 1, 127); updateDirty();
+});
+$("debounce").addEventListener("change", e => { e.target.value = editConfig.debounceMs; });
+$("clearLog").addEventListener("click", () => { $("log").innerHTML = ""; });
+$("exportBtn").addEventListener("click", exportConfig);
+$("importBtn").addEventListener("click", () => $("importFile").click());
+$("importFile").addEventListener("change", e => { if (e.target.files[0]) importConfig(e.target.files[0]); e.target.value = ""; });
+window.addEventListener("beforeunload", e => {
+  if (transport) { try { sendCommand(CMD.MONITOR, [0]); } catch {} }
+  if (deviceConfig && editConfig && !sameConfig(editConfig, deviceConfig)) { e.preventDefault(); e.returnValue = ""; }
+});
+
+initMidi();
+</script>
+</body>
+</html>

@@ -12,3 +12,6 @@ build/
 # Editors
 .vscode/
 .idea/
+
+# Host test binary
+fc_test
